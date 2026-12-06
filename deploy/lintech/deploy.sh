@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Lintech Chat onizleme: VPS'te calistirilir. Jeton /root/lintech-chat/.os-gateway.env icinde (git'e girmez).
+set -euo pipefail
+cd /root/lintech-chat
+set -a; . ./.os-gateway.env; set +a
+SYS='Sen Lintech asistanisin. Turkce konus. Kisa ve net yaz, sonucu once ver. Gerekirse secenekli soru sor (a/b/c). Karsilastirma ve listelerde tablo veya madde kullan. Kalin yazi, uzun tire ve emoji kullanma.'
+PARAMS=$(python3 -c 'import json,sys;print(json.dumps({"system":sys.argv[1]}))' "$SYS")
+cat > .env.run <<E2
+WEBUI_NAME=Lintech
+DEFAULT_LOCALE=tr-TR
+ENABLE_OLLAMA_API=false
+ENABLE_OPENAI_API=true
+OPENAI_API_BASE_URL=https://os.gomm.bot/api/ai/v1
+OPENAI_API_KEY=${OS_AI_TOKEN}
+DEFAULT_MODELS=auto
+DEFAULT_MODEL_PARAMS=${PARAMS}
+ENABLE_SIGNUP=false
+WEBUI_AUTH=false
+ENABLE_COMMUNITY_SHARING=false
+ENABLE_CHANNELS=false
+ENABLE_ADMIN_CHAT_ACCESS=false
+WEBUI_SECRET_KEY=$(cat .secret 2>/dev/null || (openssl rand -hex 24 | tee .secret))
+ANONYMIZED_TELEMETRY=false
+DO_NOT_TRACK=true
+SCARF_NO_ANALYTICS=true
+E2
+chmod 600 .env.run .secret
+docker rm -f lintech-chat 2>/dev/null || true
+nice -n 10 docker run -d --name lintech-chat --restart unless-stopped --cpus=3 --memory=6g \
+  -p 127.0.0.1:3480:8080 -v lintech-chat-data:/app/backend/data --env-file .env.run \
+  ghcr.io/open-webui/open-webui:main
